@@ -34,6 +34,7 @@ export async function decrement(
   ctx: MutationCtx,
   _id: Id<"points">,
   key: string,
+  amount = 1,
 ) {
   if (xxHash32(_id + key) % SAMPLING_RATE !== 0) {
     return;
@@ -42,13 +43,15 @@ export async function decrement(
     .query("approximateCounters")
     .withIndex("key", (q) => q.eq("key", key))
     .first();
-  if (!existing || existing.count === 0) {
+  if (!existing || existing.count < amount) {
     throw new Error(`Invariant failed: Missing counter for key ${key}`);
   }
-  if (existing.count === 1) {
+  if (existing.count === amount) {
     await ctx.db.delete("approximateCounters", existing._id);
   } else {
-    await ctx.db.patch("approximateCounters", existing._id, { count: existing.count - 1 });
+    await ctx.db.patch("approximateCounters", existing._id, {
+      count: existing.count - amount,
+    });
   }
 }
 
