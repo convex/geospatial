@@ -144,4 +144,8 @@ test("deduplicates typed filter values using Convex equality", async () => {
   expect(
     await t.mutation(api.document.remove, { ...options, key: place.key }),
   ).toBe(true);
+  const remaining = await t.run((ctx) =>
+    ctx.db.query("pointsByFilterKey").first(),
+  );
+  expect(remaining).toBeNull();
 });
