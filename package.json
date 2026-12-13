@@ -86,7 +86,7 @@
     "@vitejs/plugin-react": "5.1.2",
     "antd": "6.3.5",
     "chokidar-cli": "3.0.0",
-    "convex": "1.46.0",
+    "convex": "1.48.0",
     "convex-test": "0.0.62",
     "d3-array": "3.2.4",
     "eslint": "8.57.1",
