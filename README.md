@@ -2,9 +2,9 @@
 
 [![npm version](https://badge.fury.io/js/@convex-dev%2Fgeospatial.svg)](https://badge.fury.io/js/@convex-dev%2Fgeospatial)
 
-![image](https://frugal-mandrill-176.convex.cloud/api/storage/8fb21c7f-441c-4ce9-9abb-925c31e9faab)
-
 <!-- START: Include on https://convex.dev/components -->
+
+![Map of the California coast with food emoji points and the geospatial index's cells drawn over them](https://frugal-mandrill-176.convex.cloud/api/storage/8fb21c7f-441c-4ce9-9abb-925c31e9faab)
 
 This component adds a geospatial index to Convex, allowing you to efficiently
 store and query points on the Earth's surface.
