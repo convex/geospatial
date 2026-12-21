@@ -1,11 +1,30 @@
-import { v } from "convex/values";
+import { convexToJson, v } from "convex/values";
 import { mutation, query, type MutationCtx } from "./_generated/server.js";
-import { point, primitive, type Point } from "./types.js";
+import { point, primitive, type Point, type Primitive } from "./types.js";
 import { encodeTupleKey } from "./lib/tupleKey.js";
 import { filterCounterKey } from "./streams/filterKeyRange.js";
 import { cellCounterKey } from "./streams/cellRange.js";
 import * as approximateCounter from "./lib/approximateCounter.js";
 import { S2Bindings } from "./lib/s2Bindings.js";
+
+function groupFilterValues(values: Primitive | Primitive[]) {
+  if (!Array.isArray(values)) {
+    return [{ value: values, occurrences: 1 }];
+  }
+  const groups = new Map<string, { value: Primitive; occurrences: number }>();
+  for (const value of values) {
+    // Use the Convex wire encoding so bigint, signed zero, and other
+    // special floats retain their database equality semantics.
+    const key = JSON.stringify(convexToJson(value));
+    const group = groups.get(key);
+    if (group) {
+      group.occurrences += 1;
+    } else {
+      groups.set(key, { value, occurrences: 1 });
+    }
+  }
+  return groups.values();
+}
 
 const geoDocument = v.object({
   key: v.string(),
@@ -36,8 +55,7 @@ export const insert = mutation({
     for (const [filterKey, filterDoc] of Object.entries(
       args.document.filterKeys,
     )) {
-      const valueArray = filterDoc instanceof Array ? filterDoc : [filterDoc];
-      for (const filterValue of valueArray) {
+      for (const { value: filterValue } of groupFilterValues(filterDoc)) {
         await ctx.db.insert("pointsByFilterKey", {
           filterKey,
           filterValue,
@@ -139,9 +157,12 @@ async function removePointByKey(
     await approximateCounter.decrement(ctx, existing._id, cellCounterKey(cell));
   }
   for (const [filterKey, filterDoc] of Object.entries(existing.filterKeys)) {
-    const valueArray = filterDoc instanceof Array ? filterDoc : [filterDoc];
-    for (const filterValue of valueArray) {
-      const existingFilterKey = await ctx.db
+    for (const { value: filterValue, occurrences } of groupFilterValues(
+      filterDoc,
+    )) {
+      // Older writers indexed every occurrence. The stored array bounds how
+      // many rows can belong to this value under either layout.
+      const postings = await ctx.db
         .query("pointsByFilterKey")
         .withIndex("filterKey", (q) =>
           q
@@ -149,17 +170,20 @@ async function removePointByKey(
             .eq("filterValue", filterValue)
             .eq("tupleKey", tupleKey),
         )
-        .unique();
-      if (!existingFilterKey) {
+        .take(occurrences);
+      if (postings.length === 0) {
         throw new Error(
           `Invariant failed: Missing filterKey ${filterKey}:${filterValue} for point ${existing._id}`,
         );
       }
-      await ctx.db.delete("pointsByFilterKey", existingFilterKey._id);
+      for (const posting of postings) {
+        await ctx.db.delete("pointsByFilterKey", posting._id);
+      }
       await approximateCounter.decrement(
         ctx,
         existing._id,
         filterCounterKey(filterKey, filterValue),
+        postings.length,
       );
     }
   }
